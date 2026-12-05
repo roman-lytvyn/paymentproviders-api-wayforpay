@@ -1,93 +1,276 @@
-# wayforpay
+# WayForPay API client for .NET
 
-PaymentProviders.Api.WayForPay: .NET client for the WayForPay API, built on PaymentProviders.Api.Core.
+[![pipeline status](https://img.shields.io/gitlab/pipeline-status/payments%2Fapi%2Fwayforpay?gitlab_url=https%3A%2F%2Fgit.lytvyn.org&branch=main)](https://git.lytvyn.org/payments/api/wayforpay/-/pipelines)
+[![coverage](https://img.shields.io/gitlab/pipeline-coverage/payments%2Fapi%2Fwayforpay?gitlab_url=https%3A%2F%2Fgit.lytvyn.org&branch=main)](https://git.lytvyn.org/payments/api/wayforpay/-/pipelines)
+[![NuGet version](https://img.shields.io/nuget/v/PaymentProviders.Api.WayForPay)](https://www.nuget.org/packages/PaymentProviders.Api.WayForPay)
+[![NuGet downloads](https://img.shields.io/nuget/dt/PaymentProviders.Api.WayForPay)](https://www.nuget.org/packages/PaymentProviders.Api.WayForPay)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](https://git.lytvyn.org/payments/api/wayforpay/-/blob/main/LICENSE)
 
-## Getting started
+A typed client for the [WayForPay API](https://wiki.wayforpay.com/en): payment pages, card charges, holds, refunds,
+invoices, regular payments, payouts and payment notifications.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
-```
-cd existing_repo
-git remote add origin https://git.lytvyn.org/payments/api/wayforpay.git
-git branch -M main
-git push -uf origin main
-```
-
-## Integrate with your tools
-
-* [Set up project integrations](https://git.lytvyn.org/payments/api/wayforpay/-/settings/integrations)
-
-## Collaborate with your team
-
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
-
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+- **Two values to start.** Give it your merchant account and secret key; requests are signed for you.
+- **No exceptions for API errors.** Every call returns a response that holds either the result or WayForPay's error.
+- **Runs almost anywhere.** Targets `netstandard2.0` and `net10.0`.
 
 ## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+```shell
+dotnet add package PaymentProviders.Api.WayForPay
+```
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+## Quick start
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+Take the merchant account and secret key from your WayForPay account, then create a link to a payment page.
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+```csharp
+using PaymentProviders.Api.WayForPay;
+using PaymentProviders.Api.WayForPay.Models;
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+var wayforpay = WayForPayApiClient.Create(merchantAccount, secretKey);
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+var link = await wayforpay.Checkout.CreatePaymentLinkAsync(new WayForPayPurchaseRequest
+{
+    MerchantDomainName = "shop.example.com",
+    OrderReference = orderId,
+    Amount = 100.50m,
+    Currency = "UAH",
+    Products = { new WayForPayProduct("Mug", 100.50m) }
+});
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+if (link.IsSuccess)
+    Console.WriteLine($"Send the customer to {link.Value!.Url}");
+```
+
+There is one address for testing and for real payments. For testing use the merchant account and secret key from
+WayForPay's [test merchant](https://wiki.wayforpay.com/en/view/852472) page.
+
+## Common tasks
+
+Amounts are in units of the currency, so `100.50m` is 100 hryvnias and 50 kopiyoks.
+
+### Post the customer to the payment page
+
+Instead of asking for a link you can render a form that opens the payment page. Nothing is sent from your server.
+
+```csharp
+var form = wayforpay.Checkout.CreatePaymentForm(new WayForPayPurchaseRequest
+{
+    MerchantDomainName = "shop.example.com",
+    OrderReference = orderId,
+    Amount = 100.50m,
+    Products = { new WayForPayProduct("Mug", 100.50m) },
+    ReturnUrl = "https://shop.example.com/thanks",
+    ServiceUrl = "https://shop.example.com/wayforpay"
+});
+
+var html = form.ToHtmlPage();
+```
+
+### Charge a card or a saved token
+
+Send either a `Card` or the `RecToken` of an earlier payment. Taking card numbers on your server puts it in scope of
+card data security rules.
+
+```csharp
+var payment = await wayforpay.Payments.ChargeAsync(new WayForPayChargeRequest
+{
+    MerchantDomainName = "shop.example.com",
+    OrderReference = orderId,
+    Amount = 100.50m,
+    Products = { new WayForPayProduct("Mug", 100.50m) },
+    RecToken = recToken,
+    Client = new WayForPayClientInfo { FirstName = "Jane", LastName = "Doe", Email = "jane.doe@example.com" }
+});
+```
+
+When the card asks for 3-D Secure, the call succeeds and `Value.D3AcsUrl` is set. Post `PaReq` (`Value.D3Pareq`),
+`MD` (`Value.D3Md`) and your `TermUrl` to that address, then finish with what the bank posts back:
+
+```csharp
+var completed = await wayforpay.Payments.Complete3DsAsync(authTicket, md, pares);
+```
+
+### Hold an amount and take it later
+
+Set `MerchantTransactionType` to `WayForPayTransactionTypes.Auth` on the charge, then settle it:
+
+```csharp
+var settled = await wayforpay.Payments.SettleAsync(orderId, 100.50m);
+```
+
+### Refund or release a payment
+
+```csharp
+var refund = await wayforpay.Payments.RefundAsync(orderId, 100.50m, "Returned goods");
+```
+
+### Ask what happened to a payment
+
+```csharp
+var status = await wayforpay.Payments.GetStatusAsync(orderId);
+
+if (status.IsSuccess && status.Value!.TransactionStatus == WayForPayTransactionStatuses.Approved)
+{
+    // the payment went through
+}
+```
+
+### Send an invoice
+
+```csharp
+var invoice = await wayforpay.Invoices.CreateAsync(new WayForPayInvoiceRequest
+{
+    MerchantDomainName = "shop.example.com",
+    OrderReference = orderId,
+    Amount = 100.50m,
+    Products = { new WayForPayProduct("Mug", 100.50m) }
+});
+
+if (invoice.IsSuccess)
+    Console.WriteLine(invoice.Value!.InvoiceUrl);
+```
+
+### Manage a regular payment
+
+A regular payment starts with a purchase that has a `Regular` schedule. Managing it needs the merchant password:
+
+```csharp
+var withPassword = new WayForPayApiClient(new WayForPayApiSettings
+{
+    MerchantAccount = merchantAccount,
+    SecretKey = secretKey,
+    MerchantPassword = merchantPassword
+});
+
+await withPassword.RegularPayments.SuspendAsync(orderId);
+```
+
+### List transactions
+
+```csharp
+var list = await wayforpay.Payments.ListAsync(DateTimeOffset.UtcNow.AddDays(-30), DateTimeOffset.UtcNow);
+
+if (list.IsSuccess)
+    foreach (var item in list.Value!.TransactionList)
+        Console.WriteLine($"{item.OrderReference} {item.TransactionStatus} {item.Amount} {item.Currency}");
+```
+
+`Payouts` sends money to a card or a bank account, and `Accounts` manages stores and partners and reads the balance.
+
+## Handling responses
+
+Calls return `WayForPayResponse<T>`.
+
+| Member | Meaning |
+|---|---|
+| `IsSuccess` | `true` when WayForPay accepted the request |
+| `StatusCode` | HTTP status code of the answer |
+| `Value` | the answer; also set for a declined payment |
+| `Error` | what went wrong, `null` when the call succeeded |
+
+`Error` holds WayForPay's reason `Code` and `Message`. `GetStatusAsync` succeeds whenever WayForPay reports a status,
+so a declined payment is read from `Value.TransactionStatus`. Fields without a property of their own are in
+`Value.AdditionalData`.
+
+```csharp
+var response = await wayforpay.Payments.RefundAsync(orderId, 100.50m, "Returned goods");
+
+if (!response.IsSuccess)
+{
+    if (response.Error!.InvalidSignature)
+        Console.WriteLine("The answer is not proven to come from WayForPay: ask for the status before repeating.");
+    else
+        Console.WriteLine($"{response.Error.Code} {response.Error.Message}");
+}
+```
+
+Answers about payments have their signature checked. Answers about invoices, transaction lists, currency rates and
+payouts to a bank account do not.
+
+## Cancellation and client settings
+
+Every call that talks to WayForPay takes an optional `CancellationToken`:
+
+```csharp
+using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+var status = await wayforpay.Payments.GetStatusAsync(orderId, timeout.Token);
+```
+
+The request timeout is a setting. The third argument of the constructor takes your own `HttpMessageHandler`, for
+example for a proxy:
+
+```csharp
+var client = new WayForPayApiClient(new WayForPayApiSettings
+{
+    MerchantAccount = merchantAccount,
+    SecretKey = secretKey,
+    Timeout = TimeSpan.FromSeconds(30)
+}, innerHandler: new HttpClientHandler { Proxy = proxy });
+```
+
+## Webhooks
+
+WayForPay posts the result of a payment to the `ServiceUrl` of the order. Check the notification before trusting it,
+and answer with the signed confirmation, otherwise it is sent again:
+
+```csharp
+using PaymentProviders.Api.WayForPay.Webhooks;
+
+var notifications = new WayForPayNotifications(merchantAccount, secretKey);
+
+app.MapPost("/wayforpay", async (HttpRequest request) =>
+{
+    var body = await new StreamReader(request.Body).ReadToEndAsync();
+
+    if (!notifications.Verify(body))
+        return Results.BadRequest();
+
+    var payment = WayForPayNotifications.Parse(body);
+    if (payment.TransactionStatus == WayForPayTransactionStatuses.Approved)
+    {
+        // handle the payment
+    }
+
+    return Results.Content(notifications.Accept(payment.OrderReference!), "application/json");
+});
+```
+
+## Logging
+
+Implement [`IApiLogger`](https://git.lytvyn.org/payments/api/core/-/blob/main/PaymentProviders.Api.Core/IApiLogger.cs)
+to see every request and response:
+
+```csharp
+using PaymentProviders.Api.Core;
+
+public class ConsoleApiLogger : IApiLogger
+{
+    public Task LogAsync(ApiLogItem item)
+    {
+        Console.WriteLine($"{item.Request?.Method} {item.Request?.Uri} -> {(int?)item.Response?.StatusCode} in {item.Duration.TotalMilliseconds:F0} ms");
+        return Task.CompletedTask;
+    }
+}
+```
+
+```csharp
+var logged = new WayForPayApiClient(
+    new WayForPayApiSettings { MerchantAccount = merchantAccount, SecretKey = secretKey }, new ConsoleApiLogger());
+```
+
+> **Careful:** bodies contain card numbers, tokens, personal data and, for regular payments, your merchant password.
+> Do not write them to logs as they are.
+
+## Running the tests
+
+The unit tests need no WayForPay account:
+
+```
+dotnet test PaymentProviders.Api.WayForPay.UnitTests
+```
 
 ## License
-For open source projects, say how it is licensed.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+[MIT](https://git.lytvyn.org/payments/api/wayforpay/-/blob/main/LICENSE)

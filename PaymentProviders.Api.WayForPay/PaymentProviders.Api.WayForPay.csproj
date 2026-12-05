@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <LangVersion>latestmajor</LangVersion>
+        <Title>.Net Client for WayForPay Payment Provider</Title>
+        <Description>.NET client for the WayForPay API</Description>
+        <Authors>Roman Lytvyn</Authors>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <Copyright>Roman Lytvyn @ 2026</Copyright>
+        <PackageProjectUrl>https://git.lytvyn.org/payments/api/wayforpay</PackageProjectUrl>
+        <RepositoryUrl>https://git.lytvyn.org/payments/api/wayforpay</RepositoryUrl>
+        <RepositoryType>GitLab</RepositoryType>
+        <PackageTags>wayforpay;payments;invoices;recurring-payments;ukraine</PackageTags>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <PackageIcon>wayforpay.png</PackageIcon>
+        <TargetFrameworks>netstandard2.0;net10.0</TargetFrameworks>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+        <PackageReference Include="PaymentProviders.Api.Core" Version="1.0.3" />
+    </ItemGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="PaymentProviders.Api.WayForPay.UnitTests" />
+        <None Include="..\README.md" Pack="true" PackagePath="\" />
+        <None Include="wayforpay.png" Pack="true" PackagePath="\" />
+    </ItemGroup>
+</Project>
