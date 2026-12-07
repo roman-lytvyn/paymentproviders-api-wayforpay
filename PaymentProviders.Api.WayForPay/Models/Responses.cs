@@ -14,7 +14,7 @@ public class WayForPayResult
 
 	/// <summary>Fields of the answer that have no property.</summary>
 	[JsonExtensionData]
-	public IDictionary<string, JToken> AdditionalData { get; set; } = new Dictionary<string, JToken>();
+	public IDictionary<string, dynamic> AdditionalData { get; set; } = new Dictionary<string, dynamic>();
 }
 
 /// <summary>A payment as WayForPay reports it. Which fields are filled depends on the operation.</summary>
@@ -179,7 +179,7 @@ public class WayForPayStore : WayForPayResult
 	public string? Email { get; set; }
 
 	/// <summary>Where the money of the partner goes.</summary>
-	public JToken? Compensation { get; set; }
+	public dynamic? Compensation { get; set; }
 
 	/// <summary><c>New</c>, <c>Active</c> or <c>Blocked</c>.</summary>
 	public string? PartnerStatus { get; set; }
