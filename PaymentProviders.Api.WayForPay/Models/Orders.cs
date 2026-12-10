@@ -1,6 +1,4 @@
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
-using PaymentProviders.Api.WayForPay.Transport;
 
 namespace PaymentProviders.Api.WayForPay.Models;
 
@@ -33,46 +31,6 @@ public abstract class WayForPayOrderRequest
 	/// <summary>The buyer.</summary>
 	[JsonIgnore]
 	public WayForPayClientInfo? Client { get; set; }
-
-	/// <summary>
-	/// The properties of the request, the order and the buyer as fields, and the values of the order that the signature
-	/// covers.
-	/// </summary>
-	internal JObject ToBody(out List<string> signed)
-	{
-		if (string.IsNullOrWhiteSpace(MerchantDomainName))
-			throw new ArgumentException("MerchantDomainName is required.", nameof(MerchantDomainName));
-		if (string.IsNullOrWhiteSpace(OrderReference))
-			throw new ArgumentException("OrderReference is required.", nameof(OrderReference));
-		if (Products.Count == 0)
-			throw new ArgumentException("At least one product is required.", nameof(Products));
-
-		var date = (OrderDate ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds();
-		var body = WayForPayTransport.Body(this);
-		body["merchantDomainName"] = MerchantDomainName;
-		body["orderReference"] = OrderReference;
-		body["orderDate"] = date;
-		body["amount"] = WayForPayJson.Amount(Amount);
-		body["currency"] = Currency;
-		body["productName"] = new JArray(Products.Select(product => product.Name));
-		body["productCount"] = new JArray(Products.Select(product => product.Count));
-		body["productPrice"] = new JArray(Products.Select(product => WayForPayJson.Amount(product.Price)));
-
-		if (Client != null)
-		{
-			foreach (var field in WayForPayTransport.Body(Client))
-				body["client" + char.ToUpperInvariant(field.Key[0]) + field.Key.Substring(1)] = field.Value;
-		}
-
-		signed = new List<string>
-		{
-			MerchantDomainName, OrderReference, date.ToString(), WayForPaySignature.Number(Amount), Currency
-		};
-		signed.AddRange(Products.Select(product => product.Name));
-		signed.AddRange(Products.Select(product => product.Count.ToString()));
-		signed.AddRange(Products.Select(product => WayForPaySignature.Number(product.Price)));
-		return body;
-	}
 }
 
 /// <summary>A charge of a card or of a saved card token.</summary>

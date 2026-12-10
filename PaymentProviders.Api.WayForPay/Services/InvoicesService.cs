@@ -31,7 +31,7 @@ public sealed class InvoicesService
 		if (request == null)
 			throw new ArgumentNullException(nameof(request));
 
-		var body = request.ToBody(out var signed);
+		var body = WayForPayOrderBody.Create(request, out var signed);
 		if (request.PaymentSystems.Count > 0)
 			body["paymentSystems"] = string.Join(";", request.PaymentSystems);
 

@@ -2,6 +2,7 @@
 
 [![pipeline status](https://img.shields.io/gitlab/pipeline-status/payments%2Fapi%2Fwayforpay?gitlab_url=https%3A%2F%2Fgit.lytvyn.org&branch=main)](https://git.lytvyn.org/payments/api/wayforpay/-/pipelines)
 [![coverage](https://img.shields.io/gitlab/pipeline-coverage/payments%2Fapi%2Fwayforpay?gitlab_url=https%3A%2F%2Fgit.lytvyn.org&branch=main)](https://git.lytvyn.org/payments/api/wayforpay/-/pipelines)
+[![endpoints](https://img.shields.io/endpoint?url=https%3A%2F%2Fgit.lytvyn.org%2Fapi%2Fv4%2Fprojects%2Fpayments%252Fapi%252Fwayforpay%2Fjobs%2Fartifacts%2Fmain%2Fraw%2FTestResults%2Fendpoints.json%3Fjob%3Dintegration-tests)](https://git.lytvyn.org/payments/api/wayforpay/-/jobs/artifacts/main/raw/TestResults/endpoints.txt?job=integration-tests)
 [![NuGet version](https://img.shields.io/nuget/v/PaymentProviders.Api.WayForPay)](https://www.nuget.org/packages/PaymentProviders.Api.WayForPay)
 [![NuGet downloads](https://img.shields.io/nuget/dt/PaymentProviders.Api.WayForPay)](https://www.nuget.org/packages/PaymentProviders.Api.WayForPay)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](https://git.lytvyn.org/payments/api/wayforpay/-/blob/main/LICENSE)
@@ -270,6 +271,21 @@ The unit tests need no WayForPay account:
 ```
 dotnet test PaymentProviders.Api.WayForPay.UnitTests
 ```
+
+The integration tests call the WayForPay API with a test merchant. Provide its login and secret key through the
+WAYFORPAY_MERCHANT_ACCOUNT and WAYFORPAY_SECRET_KEY environment variables (or a JSON file with merchantAccount and
+secretKey members, named by WAYFORPAY_KEY_FILE) and run:
+
+```
+dotnet test PaymentProviders.Api.WayForPay.IntegrationTests
+```
+
+Without a merchant these tests are skipped. The webhook test additionally needs WEBHOOK_INBOX_URL and
+WEBHOOK_INBOX_TOKEN: it charges the test card with a serviceUrl that points at a public inbox, waits for the real
+notification and checks its signature.
+
+Every operation of the client is called, or listed with the reason in SandboxLimits.cs; the run writes
+endpoints.txt with one line per operation, and the endpoints badge above is built from it.
 
 ## License
 

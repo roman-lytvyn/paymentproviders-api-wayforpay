@@ -18,7 +18,7 @@ public sealed class CheckoutService
 		if (request == null)
 			throw new ArgumentNullException(nameof(request));
 
-		var body = request.ToBody(out var signed);
+		var body = WayForPayOrderBody.Create(request, out var signed);
 		body["merchantAccount"] = _transport.Settings.MerchantAccount;
 		body["apiVersion"] = request.ApiVersion;
 		body["merchantSignature"] = _transport.Sign(signed);

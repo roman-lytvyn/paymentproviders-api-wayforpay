@@ -478,7 +478,7 @@ $RECYCLE.BIN/
 
 # JetBrains Rider
 .idea
-# Local PayPal sandbox credentials used by the integration tests
+# Local sandbox credentials used by the integration tests
 key.txt
 TestResults/
 coverage/

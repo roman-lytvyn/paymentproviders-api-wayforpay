@@ -22,7 +22,7 @@ public sealed class PaymentsService
 		if (request.Card == null && string.IsNullOrEmpty(request.RecToken))
 			throw new ArgumentException("A card or a card token is required.", nameof(request));
 
-		var body = request.ToBody(out var signed);
+		var body = WayForPayOrderBody.Create(request, out var signed);
 		if (request.Card is { } card)
 		{
 			body["card"] = card.Number;
