@@ -37,7 +37,7 @@ public abstract class WayForPayOrderRequest
 public class WayForPayChargeRequest : WayForPayOrderRequest
 {
 	/// <summary>See <see cref="WayForPayTransactionTypes"/>.</summary>
-	public string MerchantTransactionType { get; set; } = WayForPayTransactionTypes.Auto;
+	public string MerchantTransactionType { get; set; } = WayForPayTransactionTypes.Sale;
 
 	/// <summary>See <see cref="WayForPaySecureTypes"/>.</summary>
 	public string MerchantTransactionSecureType { get; set; } = WayForPaySecureTypes.Auto;

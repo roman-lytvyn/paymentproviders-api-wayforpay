@@ -3,7 +3,7 @@ using PaymentProviders.Api.WayForPay.Webhooks;
 namespace PaymentProviders.Api.WayForPay.IntegrationTests;
 
 /// <summary>
-/// Real notifications WayForPay posts for what the tests do. Each test charges the test card with a <c>serviceUrl</c>
+/// Real notifications WayForPay posts for what the tests do. A test merchant cannot get a payment approved, so each test charges the declined test card with a <c>serviceUrl</c>
 /// that points at a channel of the webhook inbox, see <see cref="WebhookInbox"/>, waits for the delivery and checks its
 /// signature. Skipped when no inbox is configured.
 /// </summary>
@@ -30,10 +30,10 @@ public class WebhookDeliveryTests : TestsBase
 	}
 
 	[Test]
-	public async Task ApprovedCharge_SendsSignedNotification()
+	public async Task DeclinedCharge_SendsSignedNotification()
 	{
 		var reference = Unique("notify");
-		var charge = await ChargeAsync(reference, _inbox.Url);
+		var charge = await ChargeAsync(reference, _inbox.Url, DeclinedCard);
 		Assert.That(charge.Value, Is.Not.Null, Describe(charge));
 
 		var delivery = await _inbox.WaitForAsync(candidate => candidate.Text.Contains(reference, StringComparison.Ordinal),

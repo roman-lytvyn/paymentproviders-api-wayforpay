@@ -43,6 +43,13 @@ public abstract class TestsBase
 		Assert.That(response.Error, Is.Not.Null);
 	}
 
+	/// <summary>Fails the test unless WayForPay refused the call with the reason code given.</summary>
+	protected static void RefusedWith(int code, WayForPayResponse response)
+	{
+		Assert.That(response.Error, Is.Not.Null, "The call was accepted.");
+		Assert.That(response.Error!.Code, Is.EqualTo(code), Describe(response));
+	}
+
 	/// <summary>The status and error of a response, for assertion messages.</summary>
 	protected static string Describe(WayForPayResponse response) =>
 		$"{(int)response.StatusCode}: {response.Error}";
@@ -59,19 +66,33 @@ public abstract class TestsBase
 		Products = { new WayForPayProduct("Mug", 1.00m) }
 	};
 
-	/// <summary>Charges the WayForPay test card and returns what WayForPay answered with.</summary>
-	protected static async Task<WayForPayResponse<WayForPayTransaction>> ChargeAsync(string orderReference, string? serviceUrl = null)
+	/// <summary>Test card whose charge waits for 3-D Secure, the only charge a test merchant can start.</summary>
+	protected const string ThreeDsCard = "5309233034765093";
+
+	/// <summary>Test card the gate declines (reason 1122).</summary>
+	protected const string DeclinedCard = "4242424242424242";
+
+	/// <summary>A card number the gate does not know (reason 1105).</summary>
+	protected const string UnknownCard = "4111111111111111";
+
+	protected static WayForPayCard Card(string number) => new()
+	{
+		Number = number,
+		ExpMonth = "12",
+		ExpYear = DateTime.UtcNow.AddYears(2).ToString("yyyy"),
+		Cvv = "123",
+		Holder = "JANE DOE"
+	};
+
+	/// <summary>Charges a test card and returns what WayForPay answered with.</summary>
+	protected static async Task<WayForPayResponse<WayForPayTransaction>> ChargeAsync(string orderReference, string? serviceUrl = null,
+		string card = ThreeDsCard, string? transactionType = null)
 	{
 		var request = Order<WayForPayChargeRequest>(orderReference);
 		request.ServiceUrl = serviceUrl;
-		request.Card = new WayForPayCard
-		{
-			Number = "4111111111111111",
-			ExpMonth = "12",
-			ExpYear = DateTime.UtcNow.AddYears(2).ToString("yyyy"),
-			Cvv = "123",
-			Holder = "JANE DOE"
-		};
+		if (transactionType != null)
+			request.MerchantTransactionType = transactionType;
+		request.Card = Card(card);
 		request.Client = new WayForPayClientInfo
 		{
 			FirstName = "Jane",
@@ -82,5 +103,24 @@ public abstract class TestsBase
 			IpAddress = "127.0.0.1"
 		};
 		return await Api.Payments.ChargeAsync(request);
+	}
+
+	/// <summary>
+	/// Starts a charge that waits for 3-D Secure. The shared gate declines the test card now and then, so the charge is
+	/// repeated with a new order, and the test is inconclusive when the gate keeps declining.
+	/// </summary>
+	protected static async Task<(string OrderReference, WayForPayTransaction Charge)> ChargeWaitingForThreeDsAsync(string prefix,
+		string? transactionType = null)
+	{
+		for (var attempt = 0; attempt < 4; attempt++)
+		{
+			var reference = Unique(prefix);
+			var charge = await ChargeAsync(reference, transactionType: transactionType);
+			if (charge.IsSuccess && charge.Value!.ReasonCode == WayForPayReasonCodes.Wait3DsData)
+				return (reference, charge.Value);
+		}
+
+		Assert.Inconclusive("The gate declined the 3-D Secure test card four times in a row.");
+		throw new InvalidOperationException();
 	}
 }

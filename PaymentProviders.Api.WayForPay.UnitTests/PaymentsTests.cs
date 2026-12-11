@@ -39,6 +39,16 @@ public class PaymentsTests : ClientTestBase
 	}
 
 	[Test]
+	public async Task Charge_takes_the_money_at_once_unless_told_otherwise()
+	{
+		var (client, handler) = Create(ApprovedPayment());
+
+		await client.Payments.ChargeAsync(Charge());
+
+		Assert.That((string?)Sent(handler)["merchantTransactionType"], Is.EqualTo("SALE"));
+	}
+
+	[Test]
 	public async Task Approved_charge_with_a_valid_signature_succeeds()
 	{
 		var (client, _) = Create(ApprovedPayment());
