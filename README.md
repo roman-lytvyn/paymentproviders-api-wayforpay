@@ -22,7 +22,9 @@ dotnet add package PaymentProviders.Api.WayForPay
 
 ## Quick start
 
-Take the merchant account and secret key from your WayForPay account, then create a link to a payment page.
+Take the merchant login (`merchantAccount`) and the secret key from the Merchant details of your store in the
+[WayForPay merchant cabinet](https://m.wayforpay.com) (the secret key is hidden until you reveal it), then create a link
+to a payment page.
 
 ```csharp
 using PaymentProviders.Api.WayForPay;
