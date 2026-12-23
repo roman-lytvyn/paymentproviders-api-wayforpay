@@ -1,5 +1,4 @@
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using PaymentProviders.Api.WayForPay.Models;
 using PaymentProviders.Api.WayForPay.Transport;
 
@@ -27,22 +26,21 @@ public class WayForPayNotifications
 
 	/// <summary>Checks the signature of a JSON notification and that it is for this merchant.</summary>
 	/// <param name="body">The request body as received.</param>
-	public bool Verify(string? body) => WayForPayJson.ReadObject(body) is { } notification && Verify(notification);
+	public bool Verify(string? body) => WayForPayJson.Parse<WayForPayTransaction>(body) is { } notification && Verify(notification);
 
 	/// <summary>The same check for form fields, such as those posted to <c>returnUrl</c>.</summary>
 	public bool Verify(IEnumerable<KeyValuePair<string, string>> fields)
 	{
-		var notification = new JObject();
+		var json = new Newtonsoft.Json.Linq.JObject();
 		foreach (var field in fields)
-			notification[field.Key] = field.Value;
-		return Verify(notification);
+			json[field.Key] = field.Value;
+		return Verify(json.ToString(Formatting.None));
 	}
 
 	/// <summary>Reads a notification. Verify it first.</summary>
 	/// <exception cref="ArgumentException">The body is not a JSON object.</exception>
 	public static WayForPayTransaction Parse(string body) =>
-		WayForPayJson.ReadObject(body)?.ToObject<WayForPayTransaction>(WayForPayJson.Serializer)
-		?? throw new ArgumentException("The body holds no notification.", nameof(body));
+		WayForPayJson.Parse<WayForPayTransaction>(body) ?? throw new ArgumentException("The body holds no notification.", nameof(body));
 
 	/// <summary>The JSON to answer a notification with, which tells WayForPay it was received.</summary>
 	/// <param name="orderReference">The order of the notification.</param>
@@ -55,13 +53,7 @@ public class WayForPayNotifications
 		return JsonConvert.SerializeObject(new { orderReference, status, time = seconds, signature });
 	}
 
-	private bool Verify(JObject notification)
-	{
-		if (WayForPaySignature.Text(notification["merchantAccount"]) != _merchantAccount)
-			return false;
-
-		var expected = WayForPaySignature.Sign(_secretKey,
-			WayForPayTransport.PaymentSignatureFields.Select(field => WayForPaySignature.Text(notification[field])));
-		return WayForPaySignature.Matches(WayForPaySignature.Text(notification["merchantSignature"]), expected);
-	}
+	private bool Verify(WayForPayTransaction notification) =>
+		notification.MerchantAccount == _merchantAccount
+		&& WayForPaySignature.Matches(_secretKey, notification, WayForPayTransport.PaymentSignatureFields);
 }

@@ -1,16 +1,18 @@
-using System.Text;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+using System.Net;
+using PaymentProviders.Api.WayForPay.Models;
+using PaymentProviders.Api.WayForPay.Transport.Messages;
+using Refit;
 
 namespace PaymentProviders.Api.WayForPay.Transport;
 
-internal sealed class WayForPayTransport
+internal sealed partial class WayForPayTransport
 {
-	public const string ApiUrl = "https://api.wayforpay.com/api";
-	public const string RegularUrl = "https://api.wayforpay.com/regularApi";
-	public const string ManagementUrl = "https://api.wayforpay.com/mms/";
-	public const string PaymentPageUrl = "https://secure.wayforpay.com/pay";
-	public const string VerificationPageUrl = "https://secure.wayforpay.com/verify";
+	public const string ApiClient = "api";
+	public const string PageClient = "page";
+	public const string ApiAddress = "https://api.wayforpay.com";
+	public const string PageAddress = "https://secure.wayforpay.com";
+	public const string PaymentPageUrl = PageAddress + "/pay";
+	public const string VerificationPageUrl = PageAddress + "/verify";
 
 	/// <summary>The fields signed in the answer about a payment.</summary>
 	public static readonly string[] PaymentSignatureFields =
@@ -22,12 +24,10 @@ internal sealed class WayForPayTransport
 	/// <summary>Statuses that say money was taken, held or returned.</summary>
 	private static readonly string[] SignedStatuses = { "Approved", "WaitingAuthComplete", "Refunded", "Voided" };
 
-	private readonly HttpClient _client;
-
-	public WayForPayTransport(WayForPayApiSettings settings, HttpClient client)
+	public WayForPayTransport(WayForPayApiSettings settings, Func<string, HttpClient> client)
 	{
 		Settings = settings;
-		_client = client;
+		CreateApis(client, new RefitSettings { ContentSerializer = new NewtonsoftJsonContentSerializer(WayForPayJson.Settings) });
 	}
 
 	public WayForPayApiSettings Settings { get; }
@@ -36,94 +36,94 @@ internal sealed class WayForPayTransport
 	public string Sign(IEnumerable<string> values) =>
 		WayForPaySignature.Sign(Settings.SecretKey, new[] { Settings.MerchantAccount }.Concat(values));
 
-	/// <summary>A signed request to the server API. <paramref name="signed"/> follows the merchant account in the signature.</summary>
-	public JObject Message(string transactionType, JObject body, IEnumerable<string> signed, int apiVersion = 1)
+	/// <summary>Fills the fields every signed request of the server API carries. <paramref name="signed"/> follows the merchant account in the signature.</summary>
+	public T Message<T>(T message, string? transactionType, IEnumerable<string> signed, int apiVersion = 1) where T : WayForPayMessage
 	{
-		body["transactionType"] = transactionType;
-		body["merchantAccount"] = Settings.MerchantAccount;
-		body["apiVersion"] = apiVersion;
-		body["merchantSignature"] = Sign(signed);
-		return body;
+		message.TransactionType = transactionType;
+		message.MerchantAccount = Settings.MerchantAccount;
+		message.ApiVersion = apiVersion;
+		message.MerchantSignature = Sign(signed);
+		return message;
 	}
 
-	/// <summary>The properties of a request that are sent as they are.</summary>
-	public static JObject Body(object request) => JObject.FromObject(request, WayForPayJson.Serializer);
+	/// <summary>Fills the account and the signature of a request to the management API.</summary>
+	public T Management<T>(T message, IEnumerable<string> signed) where T : ManagementMessage
+	{
+		message.MerchantAccount = Settings.MerchantAccount;
+		message.MerchantSignature = Sign(signed);
+		return message;
+	}
 
-	/// <summary>Posts a JSON request and reads the JSON answer.</summary>
-	/// <param name="url">Address of the operation.</param>
-	/// <param name="body">The request.</param>
+	/// <summary>Reads the answer of a call.</summary>
+	/// <param name="call">The call.</param>
 	/// <param name="succeeded">Tells whether the answer reports success.</param>
-	/// <param name="cancellationToken">Cancels the call.</param>
 	/// <param name="signatures">
 	/// The lists of fields the <c>merchantSignature</c> of the answer may cover; none when the answer is not checked.
 	/// </param>
-	public async Task<WayForPayResponse<T>> SendAsync<T>(string url, JObject body, Func<JObject, bool> succeeded,
-		CancellationToken cancellationToken, params string[][] signatures) where T : class
+	public async Task<WayForPayResponse<T>> SendAsync<T>(Task<ApiResponse<T>> call, Func<T, bool> succeeded, params string[][] signatures)
+		where T : WayForPayResult
 	{
-		using var content = new StringContent(body.ToString(Formatting.None), Encoding.UTF8, "application/json");
-		return await SendAsync<T>(url, content, succeeded, cancellationToken, signatures).ConfigureAwait(false);
-	}
-
-	public async Task<WayForPayResponse<T>> SendAsync<T>(string url, HttpContent content, Func<JObject, bool> succeeded,
-		CancellationToken cancellationToken, params string[][] signatures) where T : class
-	{
-		using var response = await _client.PostAsync(url, content, cancellationToken).ConfigureAwait(false);
-		var text = response.Content == null ? "" : await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+		using var response = await call.ConfigureAwait(false);
 
 		var result = new WayForPayResponse<T> { StatusCode = response.StatusCode };
-		var answer = WayForPayJson.ReadObject(text);
-		if (answer == null)
+		var value = response.Content;
+		if (response.Error != null)
 		{
-			result.Error = new WayForPayError { Message = string.IsNullOrWhiteSpace(text) ? response.StatusCode.ToString() : text };
+			var text = response.Error.Content;
+			value ??= WayForPayJson.Parse<T>(text);
+			if (response.IsSuccessStatusCode)
+			{
+				result.Value = value;
+				result.Error = new WayForPayError
+				{
+					Code = value?.ReasonCode,
+					Message = response.Error.InnerException?.Message ?? response.Error.Message
+				};
+				return result;
+			}
+
+			if (value == null)
+			{
+				result.Error = new WayForPayError { Message = string.IsNullOrWhiteSpace(text) ? response.StatusCode.ToString() : text };
+				return result;
+			}
+		}
+
+		result.Value = value;
+		if (value == null)
+		{
+			result.Error = new WayForPayError { Message = response.StatusCode.ToString() };
 			return result;
 		}
 
-		try
-		{
-			result.Value = answer.ToObject<T>(WayForPayJson.Serializer);
-		}
-		catch (JsonException ex)
-		{
-			result.Error = new WayForPayError { Code = ReasonCode(answer), Message = ex.Message };
-			return result;
-		}
-
-		if (signatures.Length > 0 && !IsSignatureAccepted(answer, signatures))
+		if (signatures.Length > 0 && !IsSignatureAccepted(value, signatures))
 			result.Error = new WayForPayError { Message = "The signature of the answer is wrong or missing.", InvalidSignature = true };
-		else if (!response.IsSuccessStatusCode || !succeeded(answer))
-			result.Error = new WayForPayError { Code = ReasonCode(answer), Message = Reason(answer) ?? response.StatusCode.ToString() };
+		else if (!response.IsSuccessStatusCode || !succeeded(value))
+			result.Error = new WayForPayError { Code = value.ReasonCode, Message = value.Reason ?? response.StatusCode.ToString() };
 
 		return result;
 	}
 
 	/// <summary>A signature that is present has to match; an answer that reports money moved or held has to carry one.</summary>
-	private bool IsSignatureAccepted(JObject answer, string[][] signatures)
+	private bool IsSignatureAccepted(WayForPayResult answer, string[][] signatures)
 	{
-		var received = WayForPaySignature.Text(answer["merchantSignature"]);
-		if (received.Length == 0)
-			return !SignedStatuses.Contains(WayForPaySignature.Text(answer["transactionStatus"]));
+		if (answer is not ISignedAnswer signed)
+			return true;
 
-		return signatures.Any(fields => WayForPaySignature.Matches(received,
-			WayForPaySignature.Sign(Settings.SecretKey, fields.Select(field => WayForPaySignature.Text(answer[field])))));
-	}
+		if (string.IsNullOrEmpty(signed.Signature))
+			return !SignedStatuses.Contains(signed.Value("transactionStatus"));
 
-	private static int? ReasonCode(JObject answer) =>
-		int.TryParse(WayForPaySignature.Text(answer["reasonCode"]), out var code) ? code : null;
-
-	private static string? Reason(JObject answer)
-	{
-		var reason = WayForPaySignature.Text(answer["reason"]);
-		return reason.Length == 0 ? null : reason;
+		return signatures.Any(fields => WayForPaySignature.Matches(Settings.SecretKey, signed, fields));
 	}
 
 	/// <summary>The operation was done.</summary>
-	public static bool IsOk(JObject answer) => ReasonCode(answer) == WayForPayReasonCodes.Ok;
+	public static bool IsOk(WayForPayResult answer) => answer.ReasonCode == WayForPayReasonCodes.Ok;
 
 	/// <summary>The operation on a regular payment was done.</summary>
-	public static bool IsRegularOk(JObject answer) => ReasonCode(answer) == WayForPayReasonCodes.RegularOk;
+	public static bool IsRegularOk(WayForPayResult answer) => answer.ReasonCode == WayForPayReasonCodes.RegularOk;
 
 	/// <summary>The payment was not refused: it is done, waits for the cardholder or is still processed.</summary>
-	public static bool IsAccepted(JObject answer) => ReasonCode(answer) is
+	public static bool IsAccepted(WayForPayResult answer) => answer.ReasonCode is
 		WayForPayReasonCodes.Ok or WayForPayReasonCodes.RegularOk or WayForPayReasonCodes.Wait3DsData or
 		WayForPayReasonCodes.TransactionInProcessing or WayForPayReasonCodes.TransactionDelayed or
 		WayForPayReasonCodes.TransactionPending or WayForPayReasonCodes.RefundInProcessing or

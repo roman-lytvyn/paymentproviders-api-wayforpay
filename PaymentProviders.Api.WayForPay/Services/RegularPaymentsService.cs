@@ -1,7 +1,6 @@
-using System.Globalization;
-using Newtonsoft.Json.Linq;
 using PaymentProviders.Api.WayForPay.Models;
 using PaymentProviders.Api.WayForPay.Transport;
+using PaymentProviders.Api.WayForPay.Transport.Messages;
 
 namespace PaymentProviders.Api.WayForPay.Services;
 
@@ -37,25 +36,29 @@ public sealed class RegularPaymentsService
 		if (request == null)
 			throw new ArgumentNullException(nameof(request));
 
-		var body = WayForPayTransport.Body(request);
-		body["dateBegin"] = request.DateBegin.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-		body["dateEnd"] = request.DateEnd.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-		return SendAsync("CHANGE", body, cancellationToken);
+		return SendAsync(new RegularMessage
+		{
+			RequestType = "CHANGE",
+			OrderReference = request.OrderReference,
+			RegularMode = request.RegularMode,
+			Amount = request.Amount,
+			Currency = request.Currency,
+			DateBegin = WayForPayOrderMessages.Date(request.DateBegin),
+			DateEnd = WayForPayOrderMessages.Date(request.DateEnd)
+		}, cancellationToken);
 	}
 
 	private Task<WayForPayResponse<WayForPayRegularPayment>> SendAsync(string requestType, string orderReference,
 		CancellationToken cancellationToken) =>
-		SendAsync(requestType, new JObject { ["orderReference"] = orderReference }, cancellationToken);
+		SendAsync(new RegularMessage { RequestType = requestType, OrderReference = orderReference }, cancellationToken);
 
-	private Task<WayForPayResponse<WayForPayRegularPayment>> SendAsync(string requestType, JObject body, CancellationToken cancellationToken)
+	private Task<WayForPayResponse<WayForPayRegularPayment>> SendAsync(RegularMessage message, CancellationToken cancellationToken)
 	{
 		if (string.IsNullOrWhiteSpace(_transport.Settings.MerchantPassword))
 			throw new InvalidOperationException("Regular payments need MerchantPassword in the client settings.");
 
-		body["requestType"] = requestType;
-		body["merchantAccount"] = _transport.Settings.MerchantAccount;
-		body["merchantPassword"] = _transport.Settings.MerchantPassword;
-		return _transport.SendAsync<WayForPayRegularPayment>(WayForPayTransport.RegularUrl, body, WayForPayTransport.IsRegularOk,
-			cancellationToken);
+		message.MerchantAccount = _transport.Settings.MerchantAccount;
+		message.MerchantPassword = _transport.Settings.MerchantPassword!;
+		return _transport.SendAsync(_transport.RegularApi.Send(message, cancellationToken), WayForPayTransport.IsRegularOk);
 	}
 }

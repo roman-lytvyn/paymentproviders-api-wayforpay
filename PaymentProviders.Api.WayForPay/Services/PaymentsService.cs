@@ -1,6 +1,6 @@
-using Newtonsoft.Json.Linq;
 using PaymentProviders.Api.WayForPay.Models;
 using PaymentProviders.Api.WayForPay.Transport;
+using PaymentProviders.Api.WayForPay.Transport.Messages;
 
 namespace PaymentProviders.Api.WayForPay.Services;
 
@@ -22,17 +22,9 @@ public sealed class PaymentsService
 		if (request.Card == null && string.IsNullOrEmpty(request.RecToken))
 			throw new ArgumentException("A card or a card token is required.", nameof(request));
 
-		var body = WayForPayOrderBody.Create(request, out var signed);
-		if (request.Card is { } card)
-		{
-			body["card"] = card.Number;
-			body["expMonth"] = card.ExpMonth;
-			body["expYear"] = card.ExpYear;
-			body["cardCvv"] = card.Cvv;
-			body["cardHolder"] = card.Holder;
-		}
-
-		return SendPaymentAsync(_transport.Message("CHARGE", body, signed), cancellationToken);
+		var message = _transport.Message(WayForPayOrderMessages.Charge(request, out var signed), "CHARGE", signed);
+		return _transport.SendAsync(_transport.PaymentsApi.Charge(message, cancellationToken), WayForPayTransport.IsAccepted,
+			WayForPayTransport.PaymentSignatureFields);
 	}
 
 	/// <summary>Finishes a charge after 3-D Secure.</summary>
@@ -41,15 +33,19 @@ public sealed class PaymentsService
 	/// <param name="pares">The <c>PaRes</c> the card issuer posted back.</param>
 	/// <param name="cancellationToken">Cancels the call.</param>
 	public Task<WayForPayResponse<WayForPayTransaction>> Complete3DsAsync(string authTicket, string md, string pares,
-		CancellationToken cancellationToken = default) =>
-		SendPaymentAsync(new JObject
+		CancellationToken cancellationToken = default)
+	{
+		var message = new Complete3DsMessage
 		{
-			["apiVersion"] = 1,
-			["transactionType"] = "COMPLETE_3DS",
-			["authorization_ticket"] = authTicket,
-			["d3ds_md"] = md,
-			["d3ds_pares"] = pares
-		}, cancellationToken);
+			ApiVersion = 1,
+			TransactionType = "COMPLETE_3DS",
+			AuthorizationTicket = authTicket,
+			Md = md,
+			Pares = pares
+		};
+		return _transport.SendAsync(_transport.PaymentsApi.Complete3Ds(message, cancellationToken), WayForPayTransport.IsAccepted,
+			WayForPayTransport.PaymentSignatureFields);
+	}
 
 	/// <summary>Takes held money.</summary>
 	/// <param name="orderReference">The order whose money is held.</param>
@@ -57,11 +53,12 @@ public sealed class PaymentsService
 	/// <param name="currency">Currency of the amount.</param>
 	/// <param name="cancellationToken">Cancels the call.</param>
 	public Task<WayForPayResponse<WayForPayTransaction>> SettleAsync(string orderReference, decimal amount, string currency = "UAH",
-		CancellationToken cancellationToken = default) =>
-		_transport.SendAsync<WayForPayTransaction>(WayForPayTransport.ApiUrl,
-			_transport.Message("SETTLE", Change(orderReference, amount, currency), Signed(orderReference, amount, currency)),
-			WayForPayTransport.IsAccepted, cancellationToken,
+		CancellationToken cancellationToken = default)
+	{
+		var message = _transport.Message(Change(orderReference, amount, currency), "SETTLE", Signed(orderReference, amount, currency));
+		return _transport.SendAsync(_transport.PaymentsApi.Settle(message, cancellationToken), WayForPayTransport.IsAccepted,
 			WayForPayTransport.StatusSignatureFields, WayForPayTransport.PaymentSignatureFields);
+	}
 
 	/// <summary>Returns the money of a payment, or releases held money.</summary>
 	/// <param name="orderReference">The order to refund.</param>
@@ -72,37 +69,37 @@ public sealed class PaymentsService
 	public Task<WayForPayResponse<WayForPayTransaction>> RefundAsync(string orderReference, decimal amount, string comment,
 		string currency = "UAH", CancellationToken cancellationToken = default)
 	{
-		var body = Change(orderReference, amount, currency);
-		body["comment"] = comment;
-		return _transport.SendAsync<WayForPayTransaction>(WayForPayTransport.ApiUrl,
-			_transport.Message("REFUND", body, Signed(orderReference, amount, currency)),
-			WayForPayTransport.IsAccepted, cancellationToken, WayForPayTransport.StatusSignatureFields);
+		var change = Change(orderReference, amount, currency);
+		change.Comment = comment;
+		var message = _transport.Message(change, "REFUND", Signed(orderReference, amount, currency));
+		return _transport.SendAsync(_transport.PaymentsApi.Refund(message, cancellationToken), WayForPayTransport.IsAccepted,
+			WayForPayTransport.StatusSignatureFields);
 	}
 
 	/// <summary>
 	/// The current state of an order. Succeeds whenever WayForPay reports a status, also for a declined payment: read
 	/// <see cref="WayForPayTransaction.TransactionStatus"/>.
 	/// </summary>
-	public Task<WayForPayResponse<WayForPayTransaction>> GetStatusAsync(string orderReference, CancellationToken cancellationToken = default) =>
-		_transport.SendAsync<WayForPayTransaction>(WayForPayTransport.ApiUrl,
-			_transport.Message("CHECK_STATUS", new JObject { ["orderReference"] = orderReference }, new[] { orderReference }),
-			answer => WayForPaySignature.Text(answer["transactionStatus"]).Length > 0,
-			cancellationToken, WayForPayTransport.PaymentSignatureFields);
+	public Task<WayForPayResponse<WayForPayTransaction>> GetStatusAsync(string orderReference, CancellationToken cancellationToken = default)
+	{
+		var message = _transport.Message(new OrderReferenceMessage { OrderReference = orderReference }, "CHECK_STATUS", new[] { orderReference });
+		return _transport.SendAsync(_transport.PaymentsApi.CheckStatus(message, cancellationToken),
+			transaction => !string.IsNullOrEmpty(transaction.TransactionStatus), WayForPayTransport.PaymentSignatureFields);
+	}
 
 	/// <summary>Transactions made between two moments.</summary>
 	/// <param name="from">Start of the period.</param>
 	/// <param name="to">End of the period.</param>
-	/// <param name="apiVersion">2 returns more fields, found in <see cref="WayForPayResult.AdditionalData"/>.</param>
+	/// <param name="apiVersion">2 returns more fields.</param>
 	/// <param name="cancellationToken">Cancels the call.</param>
 	public Task<WayForPayResponse<WayForPayTransactionList>> ListAsync(DateTimeOffset from, DateTimeOffset to, int apiVersion = 1,
 		CancellationToken cancellationToken = default)
 	{
 		var dateBegin = from.ToUnixTimeSeconds();
 		var dateEnd = to.ToUnixTimeSeconds();
-		var body = new JObject { ["dateBegin"] = dateBegin, ["dateEnd"] = dateEnd };
-		return _transport.SendAsync<WayForPayTransactionList>(WayForPayTransport.ApiUrl,
-			_transport.Message("TRANSACTION_LIST", body, new[] { dateBegin.ToString(), dateEnd.ToString() }, apiVersion),
-			WayForPayTransport.IsOk, cancellationToken);
+		var message = _transport.Message(new TransactionListMessage { DateBegin = dateBegin, DateEnd = dateEnd }, "TRANSACTION_LIST",
+			new[] { dateBegin.ToString(), dateEnd.ToString() }, apiVersion);
+		return _transport.SendAsync(_transport.PaymentsApi.ListTransactions(message, cancellationToken), WayForPayTransport.IsOk);
 	}
 
 	/// <summary>Exchange rates on a date.</summary>
@@ -113,26 +110,13 @@ public sealed class PaymentsService
 		CancellationToken cancellationToken = default)
 	{
 		var orderDate = date.ToUnixTimeSeconds();
-		var body = new JObject { ["orderDate"] = orderDate };
-		if (currency != null)
-			body["currency"] = currency;
-
-		return _transport.SendAsync<WayForPayCurrencyRates>(WayForPayTransport.ApiUrl,
-			_transport.Message("CURRENCY_RATES", body, new[] { orderDate.ToString() }),
-			WayForPayTransport.IsOk, cancellationToken);
+		var message = _transport.Message(new CurrencyRatesMessage { OrderDate = orderDate, Currency = currency }, "CURRENCY_RATES",
+			new[] { orderDate.ToString() });
+		return _transport.SendAsync(_transport.PaymentsApi.GetCurrencyRates(message, cancellationToken), WayForPayTransport.IsOk);
 	}
 
-	private Task<WayForPayResponse<WayForPayTransaction>> SendPaymentAsync(JObject message, CancellationToken cancellationToken) =>
-		_transport.SendAsync<WayForPayTransaction>(WayForPayTransport.ApiUrl, message, WayForPayTransport.IsAccepted,
-			cancellationToken, WayForPayTransport.PaymentSignatureFields);
-
-	private static JObject Change(string orderReference, decimal amount, string currency) =>
-		new()
-		{
-			["orderReference"] = orderReference,
-			["amount"] = WayForPayJson.Amount(amount),
-			["currency"] = currency
-		};
+	private static ChangeMessage Change(string orderReference, decimal amount, string currency) =>
+		new() { OrderReference = orderReference, Amount = amount, Currency = currency };
 
 	private static string[] Signed(string orderReference, decimal amount, string currency) =>
 		new[] { orderReference, WayForPaySignature.Number(amount), currency };

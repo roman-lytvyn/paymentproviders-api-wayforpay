@@ -195,7 +195,7 @@ public class PaymentsTests : ClientTestBase
 		var item = response.Value!.TransactionList.Single();
 		Assert.That(item.Amount, Is.EqualTo(1.5m));
 		Assert.That(item.CreatedDate, Is.EqualTo(DateTimeOffset.FromUnixTimeSeconds(1415379863)));
-		Assert.That((bool)item.AdditionalData["regularCreated"], Is.True);
+		Assert.That(item.RegularCreated, Is.True);
 		Assert.That((int?)Sent(handler)["dateBegin"], Is.EqualTo(100));
 		Assert.That((int?)Sent(handler)["apiVersion"], Is.EqualTo(2));
 	}

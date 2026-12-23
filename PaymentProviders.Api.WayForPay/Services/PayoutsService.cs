@@ -1,5 +1,6 @@
 using PaymentProviders.Api.WayForPay.Models;
 using PaymentProviders.Api.WayForPay.Transport;
+using PaymentProviders.Api.WayForPay.Transport.Messages;
 
 namespace PaymentProviders.Api.WayForPay.Services;
 
@@ -27,9 +28,20 @@ public sealed class PayoutsService
 			request.OrderReference, WayForPaySignature.Number(request.Amount), request.Currency,
 			request.CardBeneficiary ?? "", request.Rec2Token ?? ""
 		};
-		return _transport.SendAsync<WayForPayTransaction>(WayForPayTransport.ApiUrl,
-			_transport.Message("P2P_CREDIT", WayForPayTransport.Body(request), signed),
-			WayForPayTransport.IsAccepted, cancellationToken, CardSignatureFields);
+		var message = _transport.Message(new CardPayoutMessage
+		{
+			OrderReference = request.OrderReference,
+			Amount = request.Amount,
+			Currency = request.Currency,
+			CardBeneficiary = request.CardBeneficiary,
+			Rec2Token = request.Rec2Token,
+			RecipientFirstName = request.RecipientFirstName,
+			RecipientLastName = request.RecipientLastName,
+			RecipientPhone = request.RecipientPhone,
+			RecipientEmail = request.RecipientEmail,
+			ServiceUrl = request.ServiceUrl
+		}, "P2P_CREDIT", signed);
+		return _transport.SendAsync(_transport.PayoutsApi.ToCard(message, cancellationToken), WayForPayTransport.IsAccepted, CardSignatureFields);
 	}
 
 	/// <summary>Sends money to a bank account. The signature of the answer is not checked.</summary>
@@ -44,8 +56,20 @@ public sealed class PayoutsService
 			request.OrderReference, WayForPaySignature.Number(request.Amount), request.Currency, request.Iban, request.Okpo,
 			request.AccountName
 		};
-		return _transport.SendAsync<WayForPayTransaction>(WayForPayTransport.ApiUrl,
-			_transport.Message("P2P_ACCOUNT", WayForPayTransport.Body(request), signed), WayForPayTransport.IsAccepted,
-			cancellationToken);
+		var message = _transport.Message(new AccountPayoutMessage
+		{
+			OrderReference = request.OrderReference,
+			Amount = request.Amount,
+			Currency = request.Currency,
+			Iban = request.Iban,
+			Okpo = request.Okpo,
+			AccountName = request.AccountName,
+			Description = request.Description,
+			RecipientLastName = request.RecipientLastName,
+			RecipientPhone = request.RecipientPhone,
+			RecipientEmail = request.RecipientEmail,
+			ServiceUrl = request.ServiceUrl
+		}, "P2P_ACCOUNT", signed);
+		return _transport.SendAsync(_transport.PayoutsApi.ToAccount(message, cancellationToken), WayForPayTransport.IsAccepted);
 	}
 }

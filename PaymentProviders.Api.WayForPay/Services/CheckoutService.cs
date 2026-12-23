@@ -1,7 +1,6 @@
-using System.Globalization;
-using Newtonsoft.Json.Linq;
 using PaymentProviders.Api.WayForPay.Models;
 using PaymentProviders.Api.WayForPay.Transport;
+using PaymentProviders.Api.WayForPay.Transport.Messages;
 
 namespace PaymentProviders.Api.WayForPay.Services;
 
@@ -18,16 +17,10 @@ public sealed class CheckoutService
 		if (request == null)
 			throw new ArgumentNullException(nameof(request));
 
-		var body = WayForPayOrderBody.Create(request, out var signed);
-		body["merchantAccount"] = _transport.Settings.MerchantAccount;
-		body["apiVersion"] = request.ApiVersion;
-		body["merchantSignature"] = _transport.Sign(signed);
-		if (request.PaymentSystems.Count > 0)
-			body["paymentSystems"] = string.Join(";", request.PaymentSystems);
-		if (request.Regular != null)
-			WriteRegular(body, request.Regular);
-
-		return new WayForPayForm(WayForPayTransport.PaymentPageUrl, Fields(body, request.AdditionalFields));
+		var message = WayForPayOrderMessages.Purchase(request, out var signed);
+		message.MerchantAccount = _transport.Settings.MerchantAccount;
+		message.MerchantSignature = _transport.Sign(signed);
+		return new WayForPayForm(WayForPayTransport.PaymentPageUrl, WayForPayFormFields.From(message, request.AdditionalFields));
 	}
 
 	/// <summary>Asks WayForPay for a link to the payment page, for places that cannot post a form.</summary>
@@ -35,8 +28,8 @@ public sealed class CheckoutService
 		CancellationToken cancellationToken = default)
 	{
 		var content = new FormUrlEncodedContent(CreatePaymentForm(request).Fields);
-		return _transport.SendAsync<WayForPayPageLink>(WayForPayTransport.PaymentPageUrl + "?behavior=offline", content,
-			answer => WayForPaySignature.Text(answer["url"]).Length > 0, cancellationToken);
+		return _transport.SendAsync(_transport.CheckoutApi.CreatePaymentLink(content, cancellationToken),
+			link => !string.IsNullOrEmpty(link.Url));
 	}
 
 	/// <summary>Builds the signed form of the page that verifies a card. Sends nothing.</summary>
@@ -45,49 +38,23 @@ public sealed class CheckoutService
 		if (request == null)
 			throw new ArgumentNullException(nameof(request));
 
-		var body = WayForPayTransport.Body(request);
-		body["merchantAccount"] = _transport.Settings.MerchantAccount;
-		body["apiVersion"] = 1;
-		body["paymentSystem"] = "lookupCard";
-		body["merchantSignature"] = _transport.Sign(new[]
+		var message = new VerificationMessage
 		{
-			request.MerchantDomainName, request.OrderReference, WayForPaySignature.Number(request.Amount), request.Currency
+			MerchantDomainName = request.MerchantDomainName,
+			OrderReference = request.OrderReference,
+			Amount = request.Amount,
+			Currency = request.Currency,
+			ReturnUrl = request.ReturnUrl,
+			ServiceUrl = request.ServiceUrl,
+			PaymentSystem = "lookupCard"
+		};
+		_transport.Message(message, null, new[]
+		{
+			request.MerchantDomainName, request.OrderReference, AmountText(request.Amount), request.Currency
 		});
 
-		return new WayForPayForm(WayForPayTransport.VerificationPageUrl, Fields(body, request.AdditionalFields));
+		return new WayForPayForm(WayForPayTransport.VerificationPageUrl, WayForPayFormFields.From(message, request.AdditionalFields));
 	}
 
-	private static void WriteRegular(JObject body, WayForPayRegularSchedule regular)
-	{
-		if (regular.Modes.Count > 0)
-			body["regularMode"] = string.Join(";", regular.Modes);
-		if (regular.Behavior != null)
-			body["regularBehavior"] = regular.Behavior;
-		if (regular.Amount != null)
-			body["regularAmount"] = WayForPayJson.Amount(regular.Amount.Value);
-		if (regular.DateNext != null)
-			body["dateNext"] = regular.DateNext.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-		if (regular.DateEnd != null)
-			body["dateEnd"] = regular.DateEnd.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-		if (regular.Count != null)
-			body["regularCount"] = regular.Count.Value;
-		if (regular.On != null)
-			body["regularOn"] = regular.On.Value ? 1 : 0;
-	}
-
-	private static List<KeyValuePair<string, string>> Fields(JObject body, Dictionary<string, string> additional)
-	{
-		var fields = new List<KeyValuePair<string, string>>();
-		foreach (var property in body)
-		{
-			if (property.Value is JArray items)
-				fields.AddRange(items.Select(item => new KeyValuePair<string, string>(property.Key + "[]", WayForPaySignature.Text(item))));
-			else
-				fields.Add(new KeyValuePair<string, string>(property.Key, WayForPaySignature.Text(property.Value)));
-		}
-
-		// A field the request already writes is kept.
-		fields.AddRange(additional.Where(field => body[field.Key] == null));
-		return fields;
-	}
+	private static string AmountText(decimal amount) => WayForPaySignature.Number(amount);
 }

@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using Newtonsoft.Json.Linq;
 
 namespace PaymentProviders.Api.WayForPay.Transport;
 
@@ -18,9 +17,9 @@ internal static class WayForPaySignature
 	/// <summary>The text of an amount, the same in the request and in its signature.</summary>
 	public static string Number(decimal value) => value.ToString("0.############################", CultureInfo.InvariantCulture);
 
-	/// <summary>The text of a JSON value; a received number keeps the digits it was sent with.</summary>
-	public static string Text(JToken? token) =>
-		token is JValue { Value: { } value } ? Convert.ToString(value, CultureInfo.InvariantCulture) ?? "" : "";
+	/// <summary>Whether the signature of an answer matches the one computed over <paramref name="fields"/> of it.</summary>
+	public static bool Matches(string secretKey, ISignedAnswer answer, IEnumerable<string> fields) =>
+		Matches(answer.Signature, Sign(secretKey, fields.Select(answer.Value)));
 
 	/// <summary>Compares two signatures in a time that does not depend on where they differ.</summary>
 	public static bool Matches(string? received, string expected)

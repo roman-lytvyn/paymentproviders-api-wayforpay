@@ -1,29 +1,28 @@
 using System.Globalization;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
 
 namespace PaymentProviders.Api.WayForPay.Transport;
 
 internal static class WayForPayJson
 {
-	public static readonly JsonSerializerSettings Settings = new()
-	{
-		NullValueHandling = NullValueHandling.Ignore,
-		DateParseHandling = DateParseHandling.None,
-		FloatParseHandling = FloatParseHandling.Decimal,
-		ContractResolver = new DefaultContractResolver { NamingStrategy = new CamelCaseNamingStrategy() },
-		Converters = { new AmountConverter() }
-	};
+	public static readonly JsonSerializerSettings Settings = Create();
 
-	public static readonly JsonSerializer Serializer = JsonSerializer.Create(Settings);
+	/// <summary>The same settings, but a value of the wrong type is skipped instead of failing the read.</summary>
+	private static readonly JsonSerializerSettings Lenient = Create(lenient: true);
 
-	/// <summary>The body as a JSON object, or <c>null</c> when it is something else.</summary>
-	public static JObject? ReadObject(string? body)
+	/// <summary>The contract the requests are written with; it also lists the fields of a form.</summary>
+	public static JsonObjectContract Contract(Type type) => (JsonObjectContract)Settings.ContractResolver!.ResolveContract(type);
+
+	/// <summary>Reads <paramref name="body"/> as a <typeparamref name="T"/>; <c>null</c> when it is not a JSON object.</summary>
+	public static T? Parse<T>(string? body) where T : class
 	{
+		if (string.IsNullOrWhiteSpace(body) || !body!.TrimStart().StartsWith("{", StringComparison.Ordinal))
+			return null;
+
 		try
 		{
-			return string.IsNullOrWhiteSpace(body) ? null : JsonConvert.DeserializeObject<JObject>(body!, Settings);
+			return JsonConvert.DeserializeObject<T>(body, Lenient);
 		}
 		catch (JsonException)
 		{
@@ -31,8 +30,20 @@ internal static class WayForPayJson
 		}
 	}
 
-	/// <summary>An amount as a JSON number with the digits that are signed.</summary>
-	public static JRaw Amount(decimal value) => new(WayForPaySignature.Number(value));
+	private static JsonSerializerSettings Create(bool lenient = false)
+	{
+		var settings = new JsonSerializerSettings
+		{
+			NullValueHandling = NullValueHandling.Ignore,
+			DateParseHandling = DateParseHandling.None,
+			FloatParseHandling = FloatParseHandling.Decimal,
+			ContractResolver = new DefaultContractResolver { NamingStrategy = new CamelCaseNamingStrategy() },
+			Converters = { new AmountConverter() }
+		};
+		if (lenient)
+			settings.Error = (_, args) => args.ErrorContext.Handled = true;
+		return settings;
+	}
 
 	/// <summary>Writes amounts with the digits that are signed: 100, not 100.0.</summary>
 	private sealed class AmountConverter : JsonConverter

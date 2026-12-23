@@ -25,18 +25,26 @@ public sealed class WayForPayApiClient
 
 		var transportHandler = innerHandler ?? new HttpClientHandler();
 		var handler = logger != null ? new HttpLoggingHandler(logger, transportHandler) : transportHandler;
-		var httpClient = new HttpClient(handler);
-		httpClient.DefaultRequestHeaders.UserAgent.Add(new System.Net.Http.Headers.ProductInfoHeaderValue("PaymentProviders.Api.WayForPay", typeof(WayForPayApiClient).Assembly.GetName().Version?.ToString(3)));
-		if (settings.Timeout != null)
-			httpClient.Timeout = settings.Timeout.Value;
+		var api = CreateHttpClient(handler, settings, WayForPayTransport.ApiAddress);
+		var page = CreateHttpClient(handler, settings, WayForPayTransport.PageAddress);
 
-		var transport = new WayForPayTransport(settings, httpClient);
+		var transport = new WayForPayTransport(settings, name => name == WayForPayTransport.PageClient ? page : api);
 		Checkout = new CheckoutService(transport);
 		Payments = new PaymentsService(transport);
 		Invoices = new InvoicesService(transport);
 		RegularPayments = new RegularPaymentsService(transport);
 		Payouts = new PayoutsService(transport);
 		Accounts = new AccountsService(transport);
+	}
+
+	private static HttpClient CreateHttpClient(HttpMessageHandler handler, WayForPayApiSettings settings, string address)
+	{
+		// The shared handler is owned by the clients together, so a client must not dispose it.
+		var httpClient = new HttpClient(handler, disposeHandler: false) { BaseAddress = new Uri(address) };
+		httpClient.DefaultRequestHeaders.UserAgent.Add(new System.Net.Http.Headers.ProductInfoHeaderValue("PaymentProviders.Api.WayForPay", typeof(WayForPayApiClient).Assembly.GetName().Version?.ToString(3)));
+		if (settings.Timeout != null)
+			httpClient.Timeout = settings.Timeout.Value;
+		return httpClient;
 	}
 
 	/// <summary>WayForPay's own payment page and card verification page.</summary>

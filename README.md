@@ -171,8 +171,7 @@ Calls return `WayForPayResponse<T>`.
 | `Error` | what went wrong, `null` when the call succeeded |
 
 `Error` holds WayForPay's reason `Code` and `Message`. `GetStatusAsync` succeeds whenever WayForPay reports a status,
-so a declined payment is read from `Value.TransactionStatus`. Fields without a property of their own are in
-`Value.AdditionalData`.
+so a declined payment is read from `Value.TransactionStatus`.
 
 ```csharp
 var response = await wayforpay.Payments.RefundAsync(orderId, 100.50m, "Returned goods");

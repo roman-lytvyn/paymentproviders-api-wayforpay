@@ -1,6 +1,6 @@
-using Newtonsoft.Json.Linq;
 using PaymentProviders.Api.WayForPay.Models;
 using PaymentProviders.Api.WayForPay.Transport;
+using PaymentProviders.Api.WayForPay.Transport.Messages;
 
 namespace PaymentProviders.Api.WayForPay.Services;
 
@@ -12,30 +12,31 @@ public sealed class InvoicesService
 	internal InvoicesService(WayForPayTransport transport) => _transport = transport;
 
 	/// <summary>Creates an invoice.</summary>
-	public Task<WayForPayResponse<WayForPayInvoice>> CreateAsync(WayForPayInvoiceRequest request, CancellationToken cancellationToken = default) =>
-		SendOrderAsync("CREATE_INVOICE", "invoiceUrl", request, cancellationToken);
+	public Task<WayForPayResponse<WayForPayInvoice>> CreateAsync(WayForPayInvoiceRequest request, CancellationToken cancellationToken = default)
+	{
+		var message = Build("CREATE_INVOICE", request);
+		return _transport.SendAsync(_transport.InvoicesApi.Create(message, cancellationToken),
+			invoice => WayForPayTransport.IsOk(invoice) || !string.IsNullOrEmpty(invoice.InvoiceUrl));
+	}
 
 	/// <summary>Creates a payment QR code.</summary>
-	public Task<WayForPayResponse<WayForPayInvoice>> CreateQrCodeAsync(WayForPayInvoiceRequest request, CancellationToken cancellationToken = default) =>
-		SendOrderAsync("CREATE_QR", "imageUrl", request, cancellationToken);
+	public Task<WayForPayResponse<WayForPayInvoice>> CreateQrCodeAsync(WayForPayInvoiceRequest request, CancellationToken cancellationToken = default)
+	{
+		var message = Build("CREATE_QR", request);
+		return _transport.SendAsync(_transport.InvoicesApi.CreateQrCode(message, cancellationToken),
+			invoice => WayForPayTransport.IsOk(invoice) || !string.IsNullOrEmpty(invoice.ImageUrl));
+	}
 
 	/// <summary>Removes an invoice.</summary>
-	public Task<WayForPayResponse<WayForPayResult>> RemoveAsync(string orderReference, CancellationToken cancellationToken = default) =>
-		_transport.SendAsync<WayForPayResult>(WayForPayTransport.ApiUrl,
-			_transport.Message("REMOVE_INVOICE", new JObject { ["orderReference"] = orderReference }, new[] { orderReference }),
-			WayForPayTransport.IsOk, cancellationToken);
-
-	private Task<WayForPayResponse<WayForPayInvoice>> SendOrderAsync(string transactionType, string link, WayForPayInvoiceRequest request,
-		CancellationToken cancellationToken)
+	public Task<WayForPayResponse<WayForPayResult>> RemoveAsync(string orderReference, CancellationToken cancellationToken = default)
 	{
-		if (request == null)
-			throw new ArgumentNullException(nameof(request));
+		var message = _transport.Message(new OrderReferenceMessage { OrderReference = orderReference }, "REMOVE_INVOICE", new[] { orderReference });
+		return _transport.SendAsync(_transport.InvoicesApi.Remove(message, cancellationToken), WayForPayTransport.IsOk);
+	}
 
-		var body = WayForPayOrderBody.Create(request, out var signed);
-		if (request.PaymentSystems.Count > 0)
-			body["paymentSystems"] = string.Join(";", request.PaymentSystems);
-
-		return _transport.SendAsync<WayForPayInvoice>(WayForPayTransport.ApiUrl, _transport.Message(transactionType, body, signed),
-			answer => WayForPayTransport.IsOk(answer) || WayForPaySignature.Text(answer[link]).Length > 0, cancellationToken);
+	private InvoiceMessage Build(string transactionType, WayForPayInvoiceRequest request)
+	{
+		var message = WayForPayOrderMessages.Invoice(request, out var signed);
+		return _transport.Message(message, transactionType, signed);
 	}
 }

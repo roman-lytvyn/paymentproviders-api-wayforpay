@@ -1,7 +1,6 @@
-using System.Globalization;
-using Newtonsoft.Json.Linq;
 using PaymentProviders.Api.WayForPay.Models;
 using PaymentProviders.Api.WayForPay.Transport;
+using PaymentProviders.Api.WayForPay.Transport.Messages;
 
 namespace PaymentProviders.Api.WayForPay.Services;
 
@@ -18,8 +17,9 @@ public sealed class AccountsService
 		if (request == null)
 			throw new ArgumentNullException(nameof(request));
 
-		return SendAsync<WayForPayStore>("addMerchant.php", WayForPayTransport.Body(request),
-			new[] { request.Site ?? "", request.Phone ?? "", request.Email ?? "" }, cancellationToken);
+		var message = Details(new StoreMessage(), request);
+		_transport.Management(message, new[] { request.Site ?? "", request.Phone ?? "", request.Email ?? "" });
+		return _transport.SendAsync(_transport.AccountsApi.AddStore(message, cancellationToken), WayForPayTransport.IsOk);
 	}
 
 	/// <summary>Registers a partner.</summary>
@@ -28,8 +28,9 @@ public sealed class AccountsService
 		if (request == null)
 			throw new ArgumentNullException(nameof(request));
 
-		return SendAsync<WayForPayStore>("addPartner.php", WayForPayTransport.Body(request),
-			new[] { request.PartnerCode, request.Phone ?? "", request.Email ?? "" }, cancellationToken);
+		var message = Partner(request);
+		_transport.Management(message, new[] { request.PartnerCode, request.Phone ?? "", request.Email ?? "" });
+		return _transport.SendAsync(_transport.AccountsApi.AddPartner(message, cancellationToken), WayForPayTransport.IsOk);
 	}
 
 	/// <summary>Changes a partner.</summary>
@@ -38,29 +39,50 @@ public sealed class AccountsService
 		if (request == null)
 			throw new ArgumentNullException(nameof(request));
 
-		return SendAsync<WayForPayStore>("updatePartner.php", WayForPayTransport.Body(request), new[] { request.PartnerCode },
-			cancellationToken);
+		var message = Partner(request);
+		_transport.Management(message, new[] { request.PartnerCode });
+		return _transport.SendAsync(_transport.AccountsApi.UpdatePartner(message, cancellationToken), WayForPayTransport.IsOk);
 	}
 
 	/// <summary>A partner by its code.</summary>
-	public Task<WayForPayResponse<WayForPayStore>> GetPartnerAsync(string partnerCode, CancellationToken cancellationToken = default) =>
-		SendAsync<WayForPayStore>("partnerInfo.php", new JObject { ["partnerCode"] = partnerCode }, new[] { partnerCode }, cancellationToken);
+	public Task<WayForPayResponse<WayForPayStore>> GetPartnerAsync(string partnerCode, CancellationToken cancellationToken = default)
+	{
+		var message = _transport.Management(new PartnerInfoMessage { PartnerCode = partnerCode }, new[] { partnerCode });
+		return _transport.SendAsync(_transport.AccountsApi.GetPartner(message, cancellationToken), WayForPayTransport.IsOk);
+	}
 
 	/// <summary>The balance of the store, now or on a date.</summary>
 	public Task<WayForPayResponse<WayForPayBalance>> GetBalanceAsync(DateTime? date = null, CancellationToken cancellationToken = default)
 	{
-		var body = new JObject();
-		if (date != null)
-			body["toDate"] = date.Value.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
-
-		return SendAsync<WayForPayBalance>("merchantBalance.php", body, Array.Empty<string>(), cancellationToken);
+		var message = _transport.Management(new BalanceMessage { ToDate = date == null ? null : WayForPayOrderMessages.Date(date.Value) },
+			Array.Empty<string>());
+		return _transport.SendAsync(_transport.AccountsApi.GetBalance(message, cancellationToken), WayForPayTransport.IsOk);
 	}
 
-	private Task<WayForPayResponse<T>> SendAsync<T>(string page, JObject body, string[] signed, CancellationToken cancellationToken)
-		where T : class
+	private static PartnerMessage Partner(WayForPayPartnerRequest request)
 	{
-		body["merchantAccount"] = _transport.Settings.MerchantAccount;
-		body["merchantSignature"] = _transport.Sign(signed);
-		return _transport.SendAsync<T>(WayForPayTransport.ManagementUrl + page, body, WayForPayTransport.IsOk, cancellationToken);
+		var message = Details(new PartnerMessage(), request);
+		message.PartnerCode = request.PartnerCode;
+		message.CompensationAccountIban = request.CompensationAccountIban;
+		return message;
+	}
+
+	private static T Details<T>(T message, WayForPayStoreDetails details) where T : StoreMessage
+	{
+		message.Site = details.Site;
+		message.Phone = details.Phone;
+		message.Email = details.Email;
+		message.Description = details.Description;
+		message.CompensationCardNumber = details.CompensationCardNumber;
+		message.CompensationCardExpYear = details.CompensationCardExpYear;
+		message.CompensationCardExpMonth = details.CompensationCardExpMonth;
+		message.CompensationCardCvv = details.CompensationCardCvv;
+		message.CompensationCardHolder = details.CompensationCardHolder;
+		message.CompensationCardToken = details.CompensationCardToken;
+		message.CompensationAccount = details.CompensationAccount;
+		message.CompensationAccountMfo = details.CompensationAccountMfo;
+		message.CompensationAccountOkpo = details.CompensationAccountOkpo;
+		message.CompensationAccountName = details.CompensationAccountName;
+		return message;
 	}
 }
