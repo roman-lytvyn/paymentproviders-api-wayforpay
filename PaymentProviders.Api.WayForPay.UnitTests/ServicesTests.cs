@@ -56,6 +56,8 @@ public class ServicesTests : ClientTestBase
 		Assert.That(handler.Requests[0].RequestUri!.ToString(), Is.EqualTo("https://secure.wayforpay.com/pay?behavior=offline"));
 		Assert.That(handler.ContentTypes[0], Is.EqualTo("application/x-www-form-urlencoded"));
 		Assert.That(handler.Bodies[0], Does.Contain("merchantSignature=" + OrderSignature));
+		Assert.That(handler.Bodies[0], Does.Contain("productName%5B%5D=Mug&productName%5B%5D="));
+		Assert.That(handler.Bodies[0], Does.Contain("productCount%5B%5D=1&productCount%5B%5D=2"));
 	}
 
 	[Test]

@@ -17,6 +17,9 @@ internal static class WayForPaySignature
 	/// <summary>The text of an amount, the same in the request and in its signature.</summary>
 	public static string Number(decimal value) => value.ToString("0.############################", CultureInfo.InvariantCulture);
 
+	/// <summary>The amount without trailing zeros, so a form field written from it reads like the signed text.</summary>
+	public static decimal Trim(decimal value) => value / 1.0000000000000000000000000000m;
+
 	/// <summary>Whether the signature of an answer matches the one computed over <paramref name="fields"/> of it.</summary>
 	public static bool Matches(string secretKey, ISignedAnswer answer, IEnumerable<string> fields) =>
 		Matches(answer.Signature, Sign(secretKey, fields.Select(answer.Value)));

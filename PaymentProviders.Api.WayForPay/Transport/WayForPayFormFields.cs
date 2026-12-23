@@ -18,7 +18,7 @@ internal static class WayForPayFormFields
 				continue;
 
 			if (value is IEnumerable items and not string)
-				fields.AddRange(items.Cast<object>().Select(item => new KeyValuePair<string, string>(property.PropertyName + "[]", Text(item))));
+				fields.AddRange(items.Cast<object>().Select(item => new KeyValuePair<string, string>(property.PropertyName!, Text(item))));
 			else
 				fields.Add(new KeyValuePair<string, string>(property.PropertyName!, Text(value)));
 		}

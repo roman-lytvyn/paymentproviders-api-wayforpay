@@ -17,19 +17,35 @@ public sealed class CheckoutService
 		if (request == null)
 			throw new ArgumentNullException(nameof(request));
 
-		var message = WayForPayOrderMessages.Purchase(request, out var signed);
-		message.MerchantAccount = _transport.Settings.MerchantAccount;
-		message.MerchantSignature = _transport.Sign(signed);
-		return new WayForPayForm(WayForPayTransport.PaymentPageUrl, WayForPayFormFields.From(message, request.AdditionalFields));
+		return new WayForPayForm(WayForPayTransport.PaymentPageUrl, WayForPayFormFields.From(Signed(request), request.AdditionalFields));
 	}
 
-	/// <summary>Asks WayForPay for a link to the payment page, for places that cannot post a form.</summary>
+	/// <summary>
+	/// Asks WayForPay for a link to the payment page, for places that cannot post a form. Fields of
+	/// <see cref="WayForPayPurchaseRequest.AdditionalFields"/> are not sent.
+	/// </summary>
 	public Task<WayForPayResponse<WayForPayPageLink>> CreatePaymentLinkAsync(WayForPayPurchaseRequest request,
 		CancellationToken cancellationToken = default)
 	{
-		var content = new FormUrlEncodedContent(CreatePaymentForm(request).Fields);
-		return _transport.SendAsync(_transport.CheckoutApi.CreatePaymentLink(content, cancellationToken),
+		if (request == null)
+			throw new ArgumentNullException(nameof(request));
+
+		return _transport.SendAsync(_transport.CheckoutApi.CreatePaymentLink(Signed(request), cancellationToken),
 			link => !string.IsNullOrEmpty(link.Url));
+	}
+
+	private PurchaseMessage Signed(WayForPayPurchaseRequest request)
+	{
+		var message = WayForPayOrderMessages.Purchase(request, out var signed);
+		message.MerchantAccount = _transport.Settings.MerchantAccount;
+		message.MerchantSignature = _transport.Sign(signed);
+
+		// A form field is written with the scale of the decimal, the signature with the shortest digits.
+		message.Amount = WayForPaySignature.Trim(message.Amount);
+		message.ProductPrice = message.ProductPrice.Select(WayForPaySignature.Trim).ToList();
+		message.AlternativeAmount = message.AlternativeAmount.HasValue ? WayForPaySignature.Trim(message.AlternativeAmount.Value) : null;
+		message.RegularAmount = message.RegularAmount.HasValue ? WayForPaySignature.Trim(message.RegularAmount.Value) : null;
+		return message;
 	}
 
 	/// <summary>Builds the signed form of the page that verifies a card. Sends nothing.</summary>

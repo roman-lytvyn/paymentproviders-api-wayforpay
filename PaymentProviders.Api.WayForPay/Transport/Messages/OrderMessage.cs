@@ -20,13 +20,13 @@ internal abstract class OrderMessage : WayForPayMessage
 	public string Currency { get; set; } = null!;
 
 	[JsonProperty("productName")]
-	public List<string> ProductName { get; set; } = null!;
+	public virtual List<string> ProductName { get; set; } = null!;
 
 	[JsonProperty("productCount")]
-	public List<int> ProductCount { get; set; } = null!;
+	public virtual List<int> ProductCount { get; set; } = null!;
 
 	[JsonProperty("productPrice")]
-	public List<decimal> ProductPrice { get; set; } = null!;
+	public virtual List<decimal> ProductPrice { get; set; } = null!;
 
 	[JsonProperty("clientAccountId")]
 	public string? ClientAccountId { get; set; }

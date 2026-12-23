@@ -1,9 +1,23 @@
 using Newtonsoft.Json;
+using Refit;
 
 namespace PaymentProviders.Api.WayForPay.Transport.Messages;
 
 internal sealed class PurchaseMessage : OrderMessage
 {
+	// The page reads the lists as repeated "name[]" fields.
+	[JsonProperty("productName[]")]
+	[Query(CollectionFormat.Multi)]
+	public override List<string> ProductName { get; set; } = null!;
+
+	[JsonProperty("productCount[]")]
+	[Query(CollectionFormat.Multi)]
+	public override List<int> ProductCount { get; set; } = null!;
+
+	[JsonProperty("productPrice[]")]
+	[Query(CollectionFormat.Multi)]
+	public override List<decimal> ProductPrice { get; set; } = null!;
+
 	[JsonProperty("merchantTransactionType")]
 	public string? MerchantTransactionType { get; set; }
 
